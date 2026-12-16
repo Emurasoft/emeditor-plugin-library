@@ -147,7 +147,7 @@ public:
 		return pT->QueryStatus( hwndView, pbChecked );
 	}
 
-	static constexpr UINT GetMenuTextID()
+	static UINT GetMenuTextID()
 	{
 		if constexpr( T::_USE_LOC_DLL ){
 			return 0;
@@ -157,7 +157,7 @@ public:
 		}
 	}
 
-	static constexpr UINT GetStatusMessageID()
+	static UINT GetStatusMessageID()
 	{
 		if constexpr( T::_USE_LOC_DLL ){
 			return 0;
@@ -167,7 +167,7 @@ public:
 		}
 	}
 
-	static constexpr UINT GetBitmapID()
+	static UINT GetBitmapID()
 	{
 		return T::_IDB_BITMAP;
 	}
@@ -325,7 +325,7 @@ public:
 		return lResult;
 	}
 
-	static constexpr LRESULT GetMask( WPARAM wParam )
+	static LRESULT GetMask( WPARAM wParam )
 	{
 		LRESULT lResult = 0;
 		if( wParam & BITMAP_24BIT_COLOR ){
@@ -334,7 +334,7 @@ public:
 		return lResult;
 	}
 
-	static constexpr LRESULT GetBitmap( WPARAM wParam )
+	static LRESULT GetBitmap( WPARAM wParam )
 	{
 		LRESULT lResult = 0;
 		if( wParam & BITMAP_LARGE ){

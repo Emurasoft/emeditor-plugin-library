@@ -320,6 +320,8 @@
 // v26.4                Added EEID_FAST_VIEW_SAVE_DIFF, EEID_FAST_VIEW_LOAD_DIFF, EEID_FAST_VIEW_DISCARD_DIFF, EEID_CUSTOMIZE_FAST_VIEW
 //                      Added EI_GET_FAST_VIEW_DIFF_PATH
 //                      Added FAST_VIEW_DIFF_PATH_INFO structure
+// v26.5                Added EEID_INSERT_EMOJI
+//                      Added EI_GET_TOOLBAR_ICON_STYLE, EI_GET_TOOLBAR_TEXT_COLOR
 //
 #pragma once
 
@@ -388,6 +390,7 @@
 #define E_AI_DISALLOWED						_HRESULT_TYPEDEF_(0xa0000051L)
 #define E_AI_INVALID_KEY					_HRESULT_TYPEDEF_(0xa0000052L)  // used internally
 #define E_AI_INVALID_MODEL					_HRESULT_TYPEDEF_(0xa0000053L)  // used internally
+#define E_INVALID_CHAR_FOUND				_HRESULT_TYPEDEF_(0xa0000054L)  // used internally
 
 #define S_MATCHED							_HRESULT_TYPEDEF_(0x20000001L)
 #define S_MATCHED_IGNORED					_HRESULT_TYPEDEF_(0x20000002L)
@@ -862,6 +865,8 @@ typedef struct _LOAD_FILE_INFO_EX_V2 {
 #define LFI_DONT_USE_DISK_MODE		8
 #define LFI_DONT_ADD_RECENT			0x0010
 
+#ifndef EE_NEWLINE_FLAGS  // also defined by core\newline.h
+#define EE_NEWLINE_FLAGS
 constexpr BYTE FLAG_CR_AND_LF = 0;
 constexpr BYTE FLAG_CR_ONLY = 1;
 constexpr BYTE FLAG_LF_ONLY = 2;
@@ -873,6 +878,7 @@ constexpr BYTE FLAG_ABORT = 0xfe;
 constexpr BYTE FLAG_FOUND_NULL = 0xfd;
 constexpr BYTE CRLF_USE_DEST = 0xff;
 constexpr BYTE CRLF_EMBEDDED_NL = 0xfe;
+#endif
 
 typedef struct _GET_LINE_INFO {
     UINT_PTR	cch;		// in
@@ -2049,7 +2055,7 @@ inline void Editor_SetStatusW( HWND hwnd, LPCWSTR szStatus, UINT nFlags = 0 )
 }
 #else
 #define Editor_SetStatusW( hwnd, szStatus ) \
-    (void)SNDMSG( (hwnd), EE_SET_STATUSW, (WPARAM)nFlags, (LPARAM)(LPCWSTR)(szStatus) )
+    (void)SNDMSG( (hwnd), EE_SET_STATUSW, (WPARAM)0, (LPARAM)(LPCWSTR)(szStatus) )
 #endif
 
 #define EE_CONVERT              (EE_FIRST+38)
@@ -2275,8 +2281,8 @@ inline void Editor_SetSelTypeEx( HWND hwnd, BOOL bNeedAlways, UINT nSelType )
 #else
 #define Editor_SetSelType( hwnd, nSelType ) \
     (void)SNDMSG( (hwnd), EE_SET_SEL_TYPE, (WPARAM)0, (LPARAM)nSelType )
-#define Editor_SetSelTypeEx( hwnd, nSelType ) \
-    (void)SNDMSG( (hwnd), EE_SET_SEL_TYPE_EX, (WPARAM)(BOOL)bNeedAlways, (LPARAM)nSelType )
+#define Editor_SetSelTypeEx( hwnd, bNeedAlways, nSelType ) \
+    (void)SNDMSG( (hwnd), EE_SET_SEL_TYPE, (WPARAM)(BOOL)(bNeedAlways), (LPARAM)nSelType )
 #endif
 
 #define EE_GET_STATUSA          (EE_FIRST+61)
@@ -2502,6 +2508,8 @@ inline UINT Editor_CustomBarOpen( HWND hwnd, CUSTOM_BAR_INFO* pCustomBarInfo )
     return (UINT)SNDMSG( (hwnd), EE_CUSTOM_BAR_OPEN, 0, (LPARAM)pCustomBarInfo );
 }
 #else
+#define Editor_CustomBarOpen( hwnd, pCustomBarInfo ) \
+    (UINT)SNDMSG( (hwnd), EE_CUSTOM_BAR_OPEN, 0, (LPARAM)(CUSTOM_BAR_INFO*)(pCustomBarInfo) )
 #endif
 
 #define	EE_CUSTOM_BAR_CLOSE			(EE_FIRST+74)
@@ -2514,6 +2522,8 @@ inline BOOL Editor_CustomBarClose( HWND hwnd, UINT nCustomBarID )
     return (BOOL)SNDMSG( (hwnd), EE_CUSTOM_BAR_CLOSE, (WPARAM)nCustomBarID, 0 );
 }
 #else
+#define Editor_CustomBarClose( hwnd, nCustomBarID ) \
+    (BOOL)SNDMSG( (hwnd), EE_CUSTOM_BAR_CLOSE, (WPARAM)(UINT)(nCustomBarID), 0 )
 #endif
 
 #define EE_MATCH_REGEX				(EE_FIRST+75)
@@ -2738,6 +2748,7 @@ inline size_t Editor_EnumHighlight( HWND hwnd, LPWSTR pBuf, size_t cchBuf )
 #define EE_OUTPUT_PROCESS				(EE_FIRST+93)
   // wParam = 0
   // (PROCESS_INFO*)lParam = pProcessInfo
+  // returns TRUE if the program was started (with FLAG_STDIN: if the text was sent to the running program)
   
 inline BOOL Editor_OutputProcess( HWND hwnd, LPCWSTR pszAppName, LPCWSTR pszCmdLine, LPCWSTR pszDir, UINT nFlags, UINT nCP )
 {
@@ -3090,6 +3101,8 @@ inline BOOL Editor_SetOutlineArray( HWND hwnd, INT_PTR nStartLine, INT_PTR nCoun
 {
 	_ASSERT( hwnd && IsWindow( hwnd ) );
 	OUTLINE_ARRAY_INFO info;
+	info.nVersion = 1;
+	info.nFlags = 0;
 	info.nStartLine = nStartLine;
 	info.nCount = nCount;
 	info.pLevelData = pLevelData;
@@ -4357,6 +4370,13 @@ typedef struct _FAST_VIEW_DIFF_PATH_INFO {
 	LPWSTR pBuf;      // receives the path of the diff file: the one found for the file, or the one that Save Diff writes
 } FAST_VIEW_DIFF_PATH_INFO;
 
+// v26.5
+#define EI_GET_TOOLBAR_ICON_STYLE			416   // returns TOOLBAR_ICON_STYLE_CLASSIC or TOOLBAR_ICON_STYLE_MODERN (Customize > Toolbar Options > Icon style); an older version returns 0
+#define EI_GET_TOOLBAR_TEXT_COLOR			417   // returns the COLORREF the text of the toolbars is drawn in, the color of the images of the Modern style
+
+#define TOOLBAR_ICON_STYLE_CLASSIC			0
+#define TOOLBAR_ICON_STYLE_MODERN			1
+
 // end of nCmd
 
 #define SYNC_SETTINGS_FALSE			0
@@ -4532,6 +4552,7 @@ typedef struct _FAST_VIEW_DIFF_PATH_INFO {
 #define FLAG_FIND_MATCH_DOT_NL			0x0000'0000'0001'0000ull  // internal use only
 #define FLAG_FIND_INCREMENTAL			0x0000'0000'0002'0000ull  // internal use only
 #define FLAG_FIND_SAVE_HISTORY			0x0000'0000'0004'0000ull  // EE_FIND, EE_REPLACE, EE_FIND_IN_FILES and EE_REPLACE_IN_FILES
+#define FLAG_FIND_SAVE_HISTORY_MACRO	0x0000'0000'0400'0000ull  // internal use only for macros: eeFindSaveHistory (the value same as FLAG_GREP_NO_CLOSE), as FLAG_FIND_SAVE_HISTORY is CODEPAGE_DETECT_UTF8 in the flags of FindInFiles
 #define FLAG_FIND_COUNT					0x0000'0000'0008'0000ull  // EE_FIND
 #define FLAG_FIND_BOOKMARK				0x0000'0000'0010'0000ull  // EE_FIND
 #define FLAG_FIND_SELECT_ALL			0x0000'0000'0020'0000ull  // EE_FIND
@@ -4816,6 +4837,11 @@ typedef struct _FAST_VIEW_DIFF_PATH_INFO {
 #define DEF_AI_ASSIST_OUTPUT		5  // default AI assist output length
 #define DEF_AI_ASSIST_DELAY			200 // default AI assist delay time in milliseconds
 
+// The editor builds CCustomizeInfo from the core (the members are in core\customize_info.cpp); the plug-ins, which
+// are built without the core, have this declaration. unittest\customize_info.cpp checks that the two have the same layout.
+#if defined( __has_include ) && __has_include( "core/customize_info.h" ) && !defined( EE_CUSTOMIZE_INFO_STANDALONE )
+#include "core/customize_info.h"
+#else
 class CCustomizeInfo
 {
 public:
@@ -5026,6 +5052,7 @@ public:
 	[[nodiscard]] void assign( const CCustomizeInfo& other );
 	void FreeDefault();
 };
+#endif
 
 // Command IDs
 //
@@ -5331,7 +5358,7 @@ public:
 #define EEID_SHOW_MACROS_BAR              4421
 #define EEID_REFRESH_TOOLBARS             4422
 //#define EEID_RECORD_MOUSE                 4423
-#define EEID_RECORD_NO_MOUSE              4424
+//#define EEID_RECORD_NO_MOUSE              4424
 #define EEID_FOCUS_LEFT_BAR               4425
 #define EEID_FOCUS_TOP_BAR                4426
 #define EEID_FOCUS_RIGHT_BAR              4427
@@ -5651,7 +5678,7 @@ public:
 #define EEID_TOGGLE_OUTPUT_WRAP           3949
 
 // v15.6
-#define EEID_UPDATE_CHANNEL               3950
+//#define EEID_UPDATE_CHANNEL               3950
 #define EEID_QL_COMMANDS                  3951
 #define EEID_QL_OPTIONS                   3952
 #define EEID_QL_SYMBOLS                   3953
@@ -5967,6 +5994,9 @@ public:
 #define EEID_FAST_VIEW_SAVE_DIFF          23291
 #define EEID_FAST_VIEW_LOAD_DIFF          23292
 #define EEID_FAST_VIEW_DISCARD_DIFF       23293
+
+// v26.5
+#define EEID_INSERT_EMOJI                 23294
 
 // other commands
 #define EEID_FILE_MRU_FILE1               4609  // to EEID_FILE_MRU_FILE1 + 63
